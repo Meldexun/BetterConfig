@@ -10,9 +10,9 @@ import meldexun.asmutil2.HashMapClassNodeClassTransformer;
 import meldexun.asmutil2.IClassTransformerRegistry;
 import meldexun.asmutil2.NonLoadingClassWriter;
 import meldexun.asmutil2.reader.ClassUtil;
+import meldexun.betterconfig.asm.patches.AutomaticEventSubscriberPatch;
 import meldexun.betterconfig.asm.patches.FMLClientHandlerPatch;
 import meldexun.betterconfig.asm.patches.FMLCommonHandlerPatch;
-import meldexun.betterconfig.asm.patches.FMLModContainerPatch;
 import meldexun.betterconfig.asm.patches.button.ForwardAllMouseEventsPatch;
 import meldexun.betterconfig.asm.patches.button.GuiListExtendedPatch;
 import meldexun.betterconfig.asm.patches.button.IGuiListEntryPatch;
@@ -49,7 +49,7 @@ public class BetterConfigClassTransformer extends HashMapClassNodeClassTransform
 		GuiSlotPatch.register(registry);
 		FMLClientHandlerPatch.register(registry);
 		FMLCommonHandlerPatch.register(registry);
-		FMLModContainerPatch.register(registry);
+		AutomaticEventSubscriberPatch.register(registry);
 
 	}
 
