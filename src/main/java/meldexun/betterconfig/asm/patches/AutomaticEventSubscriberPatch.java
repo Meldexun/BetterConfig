@@ -15,6 +15,9 @@ import net.minecraftforge.fml.common.discovery.ASMDataTable.ASMData;
 
 public class AutomaticEventSubscriberPatch {
 
+	// Meant to be as close as possible to ConfigManager#sync in FMLModContainer#constructMod
+	// But FMLModContainer can't be modified due to Cleanroom loading it extremely early.
+
 	public static void register(IClassTransformerRegistry registry) {
 		registry.add("net.minecraftforge.fml.common.AutomaticEventSubscriber", "inject", 0, method -> {
 			method.instructions.insert(ASMUtil.listOf(
