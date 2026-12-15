@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -26,36 +25,49 @@ import meldexun.betterconfig.api.tree.IConfigValue;
 
 /**
  * Utility methods to make config migration easier.
- * <p>
- * Except for the methods that throw, category and list parameters may be null, e.g. the result of
- * {@link #findNestedCategory(IConfigCategory, String...)} for a category that doesn't exist in an old file. A null
- * category or list is treated like one that doesn't contain anything.
  */
 public class ConfigMigrationHelper {
 
 	private static final Logger LOGGER = LogManager.getLogger("BetterConfig");
 
-	public static <T extends IConfigContext<T>> IConfigCategory<T> renameCategory(IConfigCategory<T> parent, String oldName, String newName) {
+	// ------------------------------------------------------------------------------------------------
+	// Moving and renaming
+	// ------------------------------------------------------------------------------------------------
+
+	/**
+	 * @return the renamed category, or null if it doesn't exist or the new name is already taken (logs a warning)
+	 */
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigCategory<T> renameCategory(@Nullable IConfigCategory<T> parent, String oldName, String newName) {
 		return moveCategory(parent, oldName, parent, newName);
 	}
 
-	public static <T extends IConfigContext<T>> IConfigCategory<T> moveCategory(IConfigCategory<T> src, String name, IConfigCategory<T> dst) {
+	/**
+	 * Moves a sub category into another category, keeping its name.
+	 *
+	 * @return the moved category, or null if it doesn't exist or the name is already taken in the destination (logs a warning)
+	 */
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigCategory<T> moveCategory(@Nullable IConfigCategory<T> src, String name, @Nullable IConfigCategory<T> dst) {
 		return moveCategory(src, name, dst, name);
 	}
 
-	public static <T extends IConfigContext<T>> IConfigCategory<T> moveCategory(IConfigCategory<T> src, String srcName, IConfigCategory<T> dst, String dstName) {
-		Objects.requireNonNull(src);
-		Objects.requireNonNull(srcName);
-		Objects.requireNonNull(dst);
-		Objects.requireNonNull(dstName);
-		if (!src.getSubCategories().containsKey(srcName)) {
-			throw new IllegalArgumentException("Can't move element because an element with name '" + srcName + "' does not exist in the source category");
+	/**
+	 * Moves a sub category into another category and renames it.
+	 *
+	 * @return the moved category, or null if it doesn't exist or the new name is already taken in the destination (logs a warning)
+	 */
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigCategory<T> moveCategory(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
+		if (src == null || dst == null || !src.getSubCategories().containsKey(srcName)) {
+			return null;
 		}
 		if (src == dst && srcName.equals(dstName)) {
 			return src.getSubCategories().get(srcName);
 		}
 		if (dst.getSubCategories().containsKey(dstName)) {
-			throw new IllegalArgumentException("Can't move element because an element with name '" + dstName + "' already exists in the destination category");
+			LOGGER.warn("Not moving category '{}' to '{}' because a category with that name already exists", srcName, dstName);
+			return null;
 		}
 
 		IConfigCategory<T> category = src.getSubCategories().remove(srcName);
@@ -63,27 +75,40 @@ public class ConfigMigrationHelper {
 		return category;
 	}
 
-	public static <T extends IConfigContext<T>> IConfigElement<T> renameElement(IConfigCategory<T> parent, String oldName, String newName) {
+	/**
+	 * @return the renamed element, or null if it doesn't exist or the new name is already taken (logs a warning)
+	 */
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigElement<T> renameElement(@Nullable IConfigCategory<T> parent, String oldName, String newName) {
 		return moveElement(parent, oldName, parent, newName);
 	}
 
-	public static <T extends IConfigContext<T>> IConfigElement<T> moveElement(IConfigCategory<T> src, String name, IConfigCategory<T> dst) {
+	/**
+	 * Moves an element into another category, keeping its name.
+	 *
+	 * @return the moved element, or null if it doesn't exist or the name is already taken in the destination (logs a warning)
+	 */
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigElement<T> moveElement(@Nullable IConfigCategory<T> src, String name, @Nullable IConfigCategory<T> dst) {
 		return moveElement(src, name, dst, name);
 	}
 
-	public static <T extends IConfigContext<T>> IConfigElement<T> moveElement(IConfigCategory<T> src, String srcName, IConfigCategory<T> dst, String dstName) {
-		Objects.requireNonNull(src);
-		Objects.requireNonNull(srcName);
-		Objects.requireNonNull(dst);
-		Objects.requireNonNull(dstName);
-		if (!src.getElements().containsKey(srcName)) {
-			throw new IllegalArgumentException("Can't move element because an element with name '" + srcName + "' does not exist in the source category");
+	/**
+	 * Moves an element into another category and renames it.
+	 *
+	 * @return the moved element, or null if it doesn't exist or the new name is already taken in the destination (logs a warning)
+	 */
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigElement<T> moveElement(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
+		if (src == null || dst == null || !src.getElements().containsKey(srcName)) {
+			return null;
 		}
 		if (src == dst && srcName.equals(dstName)) {
 			return src.getElements().get(srcName);
 		}
 		if (dst.getElements().containsKey(dstName)) {
-			throw new IllegalArgumentException("Can't move element because an element with name '" + dstName + "' already exists in the destination category");
+			LOGGER.warn("Not moving element '{}' to '{}' because an element with that name already exists", srcName, dstName);
+			return null;
 		}
 
 		IConfigElement<T> element = src.getElements().remove(srcName);
@@ -91,94 +116,12 @@ public class ConfigMigrationHelper {
 		return element;
 	}
 
-	// ------------------------------------------------------------------------------------------------
-	// Lenient moving and renaming
-	// ------------------------------------------------------------------------------------------------
-
-	/**
-	 * Like {@link #renameCategory(IConfigCategory, String, String)}, but doesn't throw.
-	 *
-	 * @return the renamed category, or null if it doesn't exist or the new name is already taken (logs a warning)
-	 */
-	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> tryRenameCategory(IConfigCategory<T> parent, String oldName, String newName) {
-		return tryMoveCategory(parent, oldName, parent, newName);
-	}
-
-	/**
-	 * Like {@link #moveCategory(IConfigCategory, String, IConfigCategory)}, but doesn't throw.
-	 *
-	 * @return the moved category, or null if it doesn't exist or the name is already taken in the destination (logs a warning)
-	 */
-	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> tryMoveCategory(IConfigCategory<T> src, String name, IConfigCategory<T> dst) {
-		return tryMoveCategory(src, name, dst, name);
-	}
-
-	/**
-	 * Like {@link #moveCategory(IConfigCategory, String, IConfigCategory, String)}, but doesn't throw.
-	 *
-	 * @return the moved category, or null if it doesn't exist or the new name is already taken in the destination (logs a warning)
-	 */
-	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> tryMoveCategory(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
-		if (src == null || dst == null || !src.getSubCategories().containsKey(srcName)) {
-			return null;
-		}
-		if (src != dst || !srcName.equals(dstName)) {
-			if (dst.getSubCategories().containsKey(dstName)) {
-				LOGGER.warn("Not moving category '{}' to '{}' because a category with that name already exists", srcName, dstName);
-				return null;
-			}
-		}
-		return moveCategory(src, srcName, dst, dstName);
-	}
-
-	/**
-	 * Like {@link #renameElement(IConfigCategory, String, String)}, but doesn't throw.
-	 *
-	 * @return the renamed element, or null if it doesn't exist or the new name is already taken (logs a warning)
-	 */
-	@Nullable
-	public static <T extends IConfigContext<T>> IConfigElement<T> tryRenameElement(IConfigCategory<T> parent, String oldName, String newName) {
-		return tryMoveElement(parent, oldName, parent, newName);
-	}
-
-	/**
-	 * Like {@link #moveElement(IConfigCategory, String, IConfigCategory)}, but doesn't throw.
-	 *
-	 * @return the moved element, or null if it doesn't exist or the name is already taken in the destination (logs a warning)
-	 */
-	@Nullable
-	public static <T extends IConfigContext<T>> IConfigElement<T> tryMoveElement(IConfigCategory<T> src, String name, IConfigCategory<T> dst) {
-		return tryMoveElement(src, name, dst, name);
-	}
-
-	/**
-	 * Like {@link #moveElement(IConfigCategory, String, IConfigCategory, String)}, but doesn't throw.
-	 *
-	 * @return the moved element, or null if it doesn't exist or the new name is already taken in the destination (logs a warning)
-	 */
-	@Nullable
-	public static <T extends IConfigContext<T>> IConfigElement<T> tryMoveElement(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
-		if (src == null || dst == null || !src.getElements().containsKey(srcName)) {
-			return null;
-		}
-		if (src != dst || !srcName.equals(dstName)) {
-			if (dst.getElements().containsKey(dstName)) {
-				LOGGER.warn("Not moving element '{}' to '{}' because an element with that name already exists", srcName, dstName);
-				return null;
-			}
-		}
-		return moveElement(src, srcName, dst, dstName);
-	}
-
 	/**
 	 * Moves several elements into another category, keeping their names. Missing elements are skipped.
 	 */
-	public static <T extends IConfigContext<T>> void moveElements(IConfigCategory<T> src, IConfigCategory<T> dst, String... names) {
+	public static <T extends IConfigContext<T>> void moveElements(@Nullable IConfigCategory<T> src, @Nullable IConfigCategory<T> dst, String... names) {
 		for (String name : names) {
-			tryMoveElement(src, name, dst, name);
+			moveElement(src, name, dst, name);
 		}
 	}
 
@@ -187,14 +130,14 @@ public class ConfigMigrationHelper {
 	 *
 	 * @return true if something was renamed
 	 */
-	public static <T extends IConfigContext<T>> boolean tryRename(@Nullable IConfigCategory<T> parent, String oldName, String newName) {
+	public static <T extends IConfigContext<T>> boolean rename(@Nullable IConfigCategory<T> parent, String oldName, String newName) {
 		if (parent == null) {
 			return false;
 		}
 		if (parent.getElements().containsKey(oldName)) {
-			return tryRenameElement(parent, oldName, newName) != null;
+			return renameElement(parent, oldName, newName) != null;
 		}
-		return tryRenameCategory(parent, oldName, newName) != null;
+		return renameCategory(parent, oldName, newName) != null;
 	}
 
 	/**
@@ -215,7 +158,7 @@ public class ConfigMigrationHelper {
 			}
 			for (String existing : parent.getSubCategories().keySet()) {
 				if (existing.equalsIgnoreCase(name)) {
-					tryRenameCategory(parent, existing, name);
+					renameCategory(parent, existing, name);
 					break;
 				}
 			}
@@ -227,32 +170,15 @@ public class ConfigMigrationHelper {
 	// ------------------------------------------------------------------------------------------------
 
 	/**
-	 * @return the category at the given path of sub category names
-	 * @throws IllegalArgumentException if a category of the path doesn't exist
-	 */
-	public static <T extends IConfigContext<T>> IConfigCategory<T> getNestedCategory(IConfigCategory<T> category, String... categoryNames) {
-		for (String categoryName : categoryNames) {
-			category = category.getSubCategories().get(categoryName);
-			if (category == null) {
-				throw new IllegalArgumentException("Can't get category because a category with name '" + categoryName + "' doesn't exist in the given nested path");
-			}
-		}
-		return category;
-	}
-
-	/**
 	 * @return the category at the given path of sub category names, or null if a category of the path doesn't exist
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> findNestedCategory(@Nullable IConfigCategory<T> category, String... categoryNames) {
+	public static <T extends IConfigContext<T>> IConfigCategory<T> getNestedCategory(@Nullable IConfigCategory<T> category, String... categoryNames) {
 		for (String categoryName : categoryNames) {
 			if (category == null) {
 				return null;
 			}
 			category = category.getSubCategories().get(categoryName);
-			if (category == null) {
-				return null;
-			}
 		}
 		return category;
 	}
