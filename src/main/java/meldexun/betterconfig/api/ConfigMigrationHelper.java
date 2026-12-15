@@ -26,6 +26,10 @@ import meldexun.betterconfig.api.tree.IConfigValue;
 
 /**
  * Utility methods to make config migration easier.
+ * <p>
+ * Except for the methods that throw, category and list parameters may be null, e.g. the result of
+ * {@link #findNestedCategory(IConfigCategory, String...)} for a category that doesn't exist in an old file. A null
+ * category or list is treated like one that doesn't contain anything.
  */
 public class ConfigMigrationHelper {
 
@@ -117,8 +121,8 @@ public class ConfigMigrationHelper {
 	 * @return the moved category, or null if it doesn't exist or the new name is already taken in the destination (logs a warning)
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> tryMoveCategory(IConfigCategory<T> src, String srcName, IConfigCategory<T> dst, String dstName) {
-		if (src == null || !src.getSubCategories().containsKey(srcName)) {
+	public static <T extends IConfigContext<T>> IConfigCategory<T> tryMoveCategory(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
+		if (src == null || dst == null || !src.getSubCategories().containsKey(srcName)) {
 			return null;
 		}
 		if (src != dst || !srcName.equals(dstName)) {
@@ -156,8 +160,8 @@ public class ConfigMigrationHelper {
 	 * @return the moved element, or null if it doesn't exist or the new name is already taken in the destination (logs a warning)
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigElement<T> tryMoveElement(IConfigCategory<T> src, String srcName, IConfigCategory<T> dst, String dstName) {
-		if (src == null || !src.getElements().containsKey(srcName)) {
+	public static <T extends IConfigContext<T>> IConfigElement<T> tryMoveElement(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
+		if (src == null || dst == null || !src.getElements().containsKey(srcName)) {
 			return null;
 		}
 		if (src != dst || !srcName.equals(dstName)) {
@@ -183,7 +187,10 @@ public class ConfigMigrationHelper {
 	 *
 	 * @return true if something was renamed
 	 */
-	public static <T extends IConfigContext<T>> boolean tryRename(IConfigCategory<T> parent, String oldName, String newName) {
+	public static <T extends IConfigContext<T>> boolean tryRename(@Nullable IConfigCategory<T> parent, String oldName, String newName) {
+		if (parent == null) {
+			return false;
+		}
 		if (parent.getElements().containsKey(oldName)) {
 			return tryRenameElement(parent, oldName, newName) != null;
 		}
@@ -198,7 +205,10 @@ public class ConfigMigrationHelper {
 	 *
 	 * @param names one or more correctly cased category names to match to
 	 */
-	public static <T extends IConfigContext<T>> void restoreCategoryCase(IConfigCategory<T> parent, String... names) {
+	public static <T extends IConfigContext<T>> void restoreCategoryCase(@Nullable IConfigCategory<T> parent, String... names) {
+		if (parent == null) {
+			return;
+		}
 		for (String name : names) {
 			if (parent.getSubCategories().containsKey(name)) {
 				continue;
@@ -234,8 +244,11 @@ public class ConfigMigrationHelper {
 	 * @return the category at the given path of sub category names, or null if a category of the path doesn't exist
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> findNestedCategory(IConfigCategory<T> category, String... categoryNames) {
+	public static <T extends IConfigContext<T>> IConfigCategory<T> findNestedCategory(@Nullable IConfigCategory<T> category, String... categoryNames) {
 		for (String categoryName : categoryNames) {
+			if (category == null) {
+				return null;
+			}
 			category = category.getSubCategories().get(categoryName);
 			if (category == null) {
 				return null;
@@ -275,7 +288,10 @@ public class ConfigMigrationHelper {
 	/**
 	 * @return the value of the element, or the fallback if it doesn't exist or isn't a single value
 	 */
-	public static <T extends IConfigContext<T>> String getValue(IConfigCategory<T> category, String name, String fallback) {
+	public static <T extends IConfigContext<T>> String getValue(@Nullable IConfigCategory<T> category, String name, String fallback) {
+		if (category == null) {
+			return fallback;
+		}
 		IConfigElement<T> element = category.getElements().get(name);
 		if (!(element instanceof IConfigValue)) {
 			return fallback;
@@ -287,8 +303,11 @@ public class ConfigMigrationHelper {
 	/**
 	 * @return the values of all single value entries of the list, entries that aren't single values are skipped
 	 */
-	public static <T extends IConfigContext<T>> List<String> getValues(IConfigList<T> list) {
+	public static <T extends IConfigContext<T>> List<String> getValues(@Nullable IConfigList<T> list) {
 		List<String> values = new ArrayList<>();
+		if (list == null) {
+			return values;
+		}
 		for (IConfigElement<T> element : list.getList()) {
 			if (element instanceof IConfigValue) {
 				String value = ((IConfigValue<T>) element).getValue();
@@ -308,7 +327,10 @@ public class ConfigMigrationHelper {
 	 * @return the new value, or null if none of the old values exist or an element with the new name already exists (logs a warning)
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>, V> IConfigValue<T> mergeValues(IConfigCategory<T> category, T context, String newName, Function<String, V> parser, V startValue, BinaryOperator<V> merger, String... oldNames) {
+	public static <T extends IConfigContext<T>, V> IConfigValue<T> mergeValues(@Nullable IConfigCategory<T> category, T context, String newName, Function<String, V> parser, V startValue, BinaryOperator<V> merger, String... oldNames) {
+		if (category == null) {
+			return null;
+		}
 		List<String> presentNames = new ArrayList<>();
 		for (String oldName : oldNames) {
 			if (category.getElements().get(oldName) instanceof IConfigValue) {
@@ -378,7 +400,10 @@ public class ConfigMigrationHelper {
 	 * @return the list, or null if the element doesn't exist. Elements that already are lists are returned unchanged
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigList<T> splitToList(IConfigCategory<T> category, String name, String separator, T context) {
+	public static <T extends IConfigContext<T>> IConfigList<T> splitToList(@Nullable IConfigCategory<T> category, String name, String separator, T context) {
+		if (category == null) {
+			return null;
+		}
 		IConfigElement<T> element = category.getElements().get(name);
 		if (element == null || element instanceof IConfigList) {
 			return (IConfigList<T>) element;
@@ -408,7 +433,11 @@ public class ConfigMigrationHelper {
 	 *
 	 * @return the map, to be put into {@link IConfigCategory#getSubCategories()}
 	 */
-	public static <T extends IConfigContext<T>> IConfigCategory<T> transformStringListToMap(IConfigList<T> oldList, String separator, Function<String, IConfigElement<T>> valueTransformer, T context) {
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigCategory<T> transformStringListToMap(@Nullable IConfigList<T> oldList, String separator, Function<String, IConfigElement<T>> valueTransformer, T context) {
+		if (oldList == null) {
+			return null;
+		}
 		IConfigCategory<T> newMap = context.createCategory();
 		for (String line : getValuesWarnOthers(oldList)) {
 			Map.Entry<String, String> entry = splitEntryOnce(line, separator);
@@ -425,7 +454,8 @@ public class ConfigMigrationHelper {
 	 *
 	 * @return the map, to be put into {@link IConfigCategory#getSubCategories()}
 	 */
-	public static <T extends IConfigContext<T>> IConfigCategory<T> transformStringListToPrimitiveMap(IConfigList<T> oldList, String separator, T context) {
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigCategory<T> transformStringListToPrimitiveMap(@Nullable IConfigList<T> oldList, String separator, T context) {
 		return transformStringListToMap(oldList, separator, value -> createValue(context, value), context);
 	}
 
@@ -438,7 +468,11 @@ public class ConfigMigrationHelper {
 	 * @param valueSeparator separates the values from each other, e.g. {@code ","}
 	 * @return the map, to be put into {@link IConfigCategory#getSubCategories()}
 	 */
-	public static <T extends IConfigContext<T>> IConfigCategory<T> transformStringListToMapOfLists(IConfigList<T> oldList, String keySeparator, String valueSeparator, T context) {
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigCategory<T> transformStringListToMapOfLists(@Nullable IConfigList<T> oldList, String keySeparator, String valueSeparator, T context) {
+		if (oldList == null) {
+			return null;
+		}
 		Map<String, List<String>> values = new LinkedHashMap<>();
 		for (String line : getValuesWarnOthers(oldList)) {
 			Map.Entry<String, String> entry = splitEntryOnce(line, keySeparator);
@@ -465,7 +499,11 @@ public class ConfigMigrationHelper {
 	 *
 	 * @param fieldNames the names of the fields, in the order of the parts of the entries
 	 */
-	public static <T extends IConfigContext<T>> IConfigList<T> transformStringListToObjectList(IConfigList<T> oldList, String separator, T context, String... fieldNames) {
+	@Nullable
+	public static <T extends IConfigContext<T>> IConfigList<T> transformStringListToObjectList(@Nullable IConfigList<T> oldList, String separator, T context, String... fieldNames) {
+		if (oldList == null) {
+			return null;
+		}
 		IConfigList<T> newList = context.createList();
 		for (String line : getValuesWarnOthers(oldList)) {
 			if (line.trim().isEmpty()) {
@@ -495,7 +533,7 @@ public class ConfigMigrationHelper {
 	 * @see #transformStringListToPrimitiveMap(IConfigList, String, IConfigContext)
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> listToMap(IConfigCategory<T> parent, String listName, String separator, String mapName, T context) {
+	public static <T extends IConfigContext<T>> IConfigCategory<T> listToMap(@Nullable IConfigCategory<T> parent, String listName, String separator, String mapName, T context) {
 		return listToMap(parent, listName, separator, mapName, value -> createValue(context, value), context);
 	}
 
@@ -508,7 +546,7 @@ public class ConfigMigrationHelper {
 	 * @see #transformStringListToMap(IConfigList, String, Function, IConfigContext)
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> listToMap(IConfigCategory<T> parent, String listName, String separator, String mapName, Function<String, IConfigElement<T>> valueTransformer, T context) {
+	public static <T extends IConfigContext<T>> IConfigCategory<T> listToMap(@Nullable IConfigCategory<T> parent, String listName, String separator, String mapName, Function<String, IConfigElement<T>> valueTransformer, T context) {
 		IConfigList<T> list = removeListForMap(parent, listName, mapName);
 		if (list == null) {
 			return null;
@@ -527,7 +565,7 @@ public class ConfigMigrationHelper {
 	 * @see #transformStringListToMapOfLists(IConfigList, String, String, IConfigContext)
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigCategory<T> listToMapOfLists(IConfigCategory<T> parent, String listName, String keySeparator, String valueSeparator, String mapName, T context) {
+	public static <T extends IConfigContext<T>> IConfigCategory<T> listToMapOfLists(@Nullable IConfigCategory<T> parent, String listName, String keySeparator, String valueSeparator, String mapName, T context) {
 		IConfigList<T> list = removeListForMap(parent, listName, mapName);
 		if (list == null) {
 			return null;
@@ -545,7 +583,10 @@ public class ConfigMigrationHelper {
 	 * @see #transformStringListToObjectList(IConfigList, String, IConfigContext, String...)
 	 */
 	@Nullable
-	public static <T extends IConfigContext<T>> IConfigList<T> listToObjectList(IConfigCategory<T> parent, String listName, String separator, String newName, T context, String... fieldNames) {
+	public static <T extends IConfigContext<T>> IConfigList<T> listToObjectList(@Nullable IConfigCategory<T> parent, String listName, String separator, String newName, T context, String... fieldNames) {
+		if (parent == null) {
+			return null;
+		}
 		IConfigElement<T> element = parent.getElements().get(listName);
 		if (!(element instanceof IConfigList)) {
 			return null;
@@ -561,7 +602,10 @@ public class ConfigMigrationHelper {
 	}
 
 	@Nullable
-	private static <T extends IConfigContext<T>> IConfigList<T> removeListForMap(IConfigCategory<T> parent, String listName, String mapName) {
+	private static <T extends IConfigContext<T>> IConfigList<T> removeListForMap(@Nullable IConfigCategory<T> parent, String listName, String mapName) {
+		if (parent == null) {
+			return null;
+		}
 		IConfigElement<T> element = parent.getElements().get(listName);
 		if (!(element instanceof IConfigList)) {
 			return null;
