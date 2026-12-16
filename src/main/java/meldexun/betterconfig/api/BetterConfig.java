@@ -131,6 +131,19 @@ public @interface BetterConfig {
 	 * The {@code readVersion} parameter contains the in-file (old) version for this BetterConfig class.
 	 * The in-code (new) version to compare should be accessible directly through your code.
 	 * </p>
+	 *
+	 * <p>
+	 * Optionally, the method can have a fourth parameter of type {@link ConfigMigrationHandler}, which offers methods
+	 * for common migration steps:
+	 * </p>
+	 * <pre><code>
+	 * &#064;BetterConfig.AfterRead
+	 * public static &lt;T extends IConfigContext&lt;T&gt;&gt; void afterConfigRead(IConfigCategory&lt;T&gt; config, T context, &#064;Nullable ArtifactVersion version, ConfigMigrationHandler&lt;T&gt; migration) {
+	 *     if (migration.isOlderThan("2.0")) {
+	 *         migration.renameElement(config, "Old Name", "New Name");
+	 *     }
+	 * }
+	 * </code></pre>
 	 */
 	@Retention(RetentionPolicy.RUNTIME)
 	@Target(ElementType.METHOD)

@@ -28,6 +28,7 @@ import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.collect.SetMultimap;
 
 import meldexun.betterconfig.api.BetterConfig;
+import meldexun.betterconfig.api.ConfigMigrationHandler;
 import meldexun.betterconfig.api.Sync;
 import meldexun.betterconfig.api.tree.IConfigCategory;
 import meldexun.betterconfig.api.tree.IConfigContext;
@@ -221,8 +222,8 @@ public class ConfigManager {
 				if (!Modifier.isStatic(method.getModifiers())) {
 					throw new LoaderException("Failed to invoke AfterRead callback for " + configClass.getName() + ", method needs to be static!");
 				}
-				if (method.getParameterCount() != 3) {
-					throw new LoaderException("Failed to invoke AfterRead callback for " + configClass.getName() + ", method needs to have three parameters!");
+				if (method.getParameterCount() != 3 && method.getParameterCount() != 4) {
+					throw new LoaderException("Failed to invoke AfterRead callback for " + configClass.getName() + ", method needs to have three or four parameters!");
 				}
 				if (!method.getParameterTypes()[0].getName().equals(IConfigCategory.class.getName())) {
 					throw new LoaderException("Failed to invoke AfterRead callback for " + configClass.getName() + ", first parameter needs to be of type IConfigCategory!");
@@ -234,7 +235,14 @@ public class ConfigManager {
 					throw new LoaderException("Failed to invoke AfterRead callback for " + configClass.getName() + ", third parameter needs to be of type ArtifactVersion!");
 				}
 
-				method.invoke(null, category, context, version);
+				if (method.getParameterCount() == 4) {
+					if (!method.getParameterTypes()[3].getName().equals(ConfigMigrationHandler.class.getName())) {
+						throw new LoaderException("Failed to invoke AfterRead callback for " + configClass.getName() + ", fourth parameter needs to be of type ConfigMigrationHandler!");
+					}
+					method.invoke(null, category, context, version, new ConfigMigrationHandler<>(context, version));
+				} else {
+					method.invoke(null, category, context, version);
+				}
 				break;
 			}
 		} catch (Exception e) {
