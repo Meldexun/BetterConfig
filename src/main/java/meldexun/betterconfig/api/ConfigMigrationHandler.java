@@ -3,7 +3,6 @@ package meldexun.betterconfig.api;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BinaryOperator;
@@ -12,6 +11,7 @@ import java.util.regex.Pattern;
 
 import javax.annotation.Nullable;
 
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.maven.artifact.versioning.ArtifactVersion;
@@ -158,8 +158,8 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 		return blackboard != null && Boolean.TRUE.equals(blackboard.get("fml.deobfuscatedEnvironment"));
 	}
 
-	private void error(ErrorType type, String message) {
-		this.errorHandler.handle(type, message);
+	private void error(ErrorType type, String format, Object... args) {
+		this.errorHandler.handle(type, String.format(format, args));
 	}
 
 	// ------------------------------------------------------------------------------------------------
@@ -191,25 +191,7 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	@Nullable
 	public IConfigCategory<T> moveCategory(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
-		if (src == null || !src.getSubCategories().containsKey(srcName)) {
-			this.error(ErrorType.MISSING, "Can't move category '" + srcName + "' because it doesn't exist");
-			return null;
-		}
-		if (dst == null) {
-			this.error(ErrorType.MISSING, "Can't move category '" + srcName + "' because the destination category doesn't exist");
-			return null;
-		}
-		if (src == dst && srcName.equals(dstName)) {
-			return src.getSubCategories().get(srcName);
-		}
-		if (dst.getSubCategories().containsKey(dstName)) {
-			this.error(ErrorType.ALREADY_EXISTS, "Can't move category '" + srcName + "' to '" + dstName + "' because a category with that name already exists");
-			return null;
-		}
-
-		IConfigCategory<T> category = src.getSubCategories().remove(srcName);
-		dst.getSubCategories().put(dstName, category);
-		return category;
+		return this.move(src, srcName, dst, dstName, IConfigCategory::getSubCategories, "category");
 	}
 
 	/**
@@ -237,25 +219,32 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	@Nullable
 	public IConfigElement<T> moveElement(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName) {
-		if (src == null || !src.getElements().containsKey(srcName)) {
-			this.error(ErrorType.MISSING, "Can't move element '" + srcName + "' because it doesn't exist");
+		return this.move(src, srcName, dst, dstName, IConfigCategory::getElements, "element");
+	}
+
+	@Nullable
+	private <E> E move(@Nullable IConfigCategory<T> src, String srcName, @Nullable IConfigCategory<T> dst, String dstName, Function<IConfigCategory<T>, Map<String, E>> children, String kind) {
+		if (src == null || !children.apply(src).containsKey(srcName)) {
+			this.error(ErrorType.MISSING, "Can't move %s '%s' because it doesn't exist", kind, srcName);
 			return null;
 		}
 		if (dst == null) {
-			this.error(ErrorType.MISSING, "Can't move element '" + srcName + "' because the destination category doesn't exist");
+			this.error(ErrorType.MISSING, "Can't move %s '%s' because the destination category doesn't exist", kind, srcName);
 			return null;
 		}
+		Map<String, E> srcChildren = children.apply(src);
+		Map<String, E> dstChildren = children.apply(dst);
 		if (src == dst && srcName.equals(dstName)) {
-			return src.getElements().get(srcName);
+			return srcChildren.get(srcName);
 		}
-		if (dst.getElements().containsKey(dstName)) {
-			this.error(ErrorType.ALREADY_EXISTS, "Can't move element '" + srcName + "' to '" + dstName + "' because an element with that name already exists");
+		if (dstChildren.containsKey(dstName)) {
+			this.error(ErrorType.ALREADY_EXISTS, "Can't move %s '%s' to '%s' because a %s with that name already exists", kind, srcName, dstName, kind);
 			return null;
 		}
 
-		IConfigElement<T> element = src.getElements().remove(srcName);
-		dst.getElements().put(dstName, element);
-		return element;
+		E child = srcChildren.remove(srcName);
+		dstChildren.put(dstName, child);
+		return child;
 	}
 
 	/**
@@ -274,7 +263,7 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	public boolean rename(@Nullable IConfigCategory<T> parent, String oldName, String newName) {
 		if (parent == null || !parent.getElements().containsKey(oldName) && !parent.getSubCategories().containsKey(oldName)) {
-			this.error(ErrorType.MISSING, "Can't rename '" + oldName + "' because neither an element nor a category with that name exists");
+			this.error(ErrorType.MISSING, "Can't rename '%s' because neither an element nor a category with that name exists", oldName);
 			return false;
 		}
 		if (parent.getElements().containsKey(oldName)) {
@@ -293,7 +282,7 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	public void restoreCategoryCase(@Nullable IConfigCategory<T> parent, String... names) {
 		if (parent == null) {
-			this.error(ErrorType.MISSING, "Can't restore the case of categories " + Arrays.toString(names) + " because their parent category doesn't exist");
+			this.error(ErrorType.MISSING, "Can't restore the case of categories %s because their parent category doesn't exist", Arrays.toString(names));
 			return;
 		}
 		for (String name : names) {
@@ -302,7 +291,7 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 			}
 			String existing = parent.getSubCategories().keySet().stream().filter(name::equalsIgnoreCase).findFirst().orElse(null);
 			if (existing == null) {
-				this.error(ErrorType.MISSING, "Can't restore the case of category '" + name + "' because no category with that name exists");
+				this.error(ErrorType.MISSING, "Can't restore the case of category '%s' because no category with that name exists", name);
 				continue;
 			}
 			this.renameCategory(parent, existing, name);
@@ -319,13 +308,13 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	@Nullable
 	public IConfigCategory<T> getNestedCategory(@Nullable IConfigCategory<T> category, String... categoryNames) {
 		if (category == null) {
-			this.error(ErrorType.MISSING, "Can't get category " + Arrays.toString(categoryNames) + " because the start category doesn't exist");
+			this.error(ErrorType.MISSING, "Can't get category %s because the start category doesn't exist", Arrays.toString(categoryNames));
 			return null;
 		}
 		for (String categoryName : categoryNames) {
 			category = category.getSubCategories().get(categoryName);
 			if (category == null) {
-				this.error(ErrorType.MISSING, "Can't get category " + Arrays.toString(categoryNames) + " because category '" + categoryName + "' doesn't exist");
+				this.error(ErrorType.MISSING, "Can't get category %s because category '%s' doesn't exist", Arrays.toString(categoryNames), categoryName);
 				return null;
 			}
 		}
@@ -339,7 +328,7 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	@Nullable
 	public IConfigCategory<T> getOrCreateNestedCategory(@Nullable IConfigCategory<T> category, String... categoryNames) {
 		if (category == null) {
-			this.error(ErrorType.MISSING, "Can't create category " + Arrays.toString(categoryNames) + " because the start category doesn't exist");
+			this.error(ErrorType.MISSING, "Can't create category %s because the start category doesn't exist", Arrays.toString(categoryNames));
 			return null;
 		}
 		for (String categoryName : categoryNames) {
@@ -370,16 +359,8 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 * @return the value of the element, or the fallback if it doesn't exist or isn't a single value
 	 */
 	public String getValue(@Nullable IConfigCategory<T> category, String name, String fallback) {
-		IConfigElement<T> element = category != null ? category.getElements().get(name) : null;
-		if (element == null) {
-			this.error(ErrorType.MISSING, "Can't get value '" + name + "' because it doesn't exist");
-			return fallback;
-		}
-		if (!(element instanceof IConfigValue)) {
-			this.error(ErrorType.WRONG_TYPE, "Can't get value '" + name + "' because it isn't a single value");
-			return fallback;
-		}
-		String value = ((IConfigValue<T>) element).getValue();
+		IConfigValue<T> element = this.getElement(category, name, IConfigValue.class, "single value", "get value");
+		String value = element != null ? element.getValue() : null;
 		return value != null ? value : fallback;
 	}
 
@@ -397,8 +378,7 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 				this.error(ErrorType.INVALID_ENTRY, "Skipping list entry because it isn't a single value");
 				continue;
 			}
-			String value = ((IConfigValue<T>) element).getValue();
-			values.add(value != null ? value : "");
+			values.add(StringUtils.defaultString(((IConfigValue<T>) element).getValue()));
 		}
 		return values;
 	}
@@ -422,16 +402,16 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 				if (element instanceof IConfigValue) {
 					presentNames.add(oldName);
 				} else if (element != null) {
-					this.error(ErrorType.WRONG_TYPE, "Not merging '" + oldName + "' into '" + newName + "' because it isn't a single value");
+					this.error(ErrorType.WRONG_TYPE, "Not merging '%s' into '%s' because it isn't a single value", oldName, newName);
 				}
 			}
 		}
 		if (presentNames.isEmpty()) {
-			this.error(ErrorType.MISSING, "Can't merge " + Arrays.toString(oldNames) + " into '" + newName + "' because none of them exist");
+			this.error(ErrorType.MISSING, "Can't merge %s into '%s' because none of them exist", Arrays.toString(oldNames), newName);
 			return null;
 		}
 		if (!Arrays.asList(oldNames).contains(newName) && category.getElements().containsKey(newName)) {
-			this.error(ErrorType.ALREADY_EXISTS, "Can't merge " + Arrays.toString(oldNames) + " into '" + newName + "' because an element with that name already exists");
+			this.error(ErrorType.ALREADY_EXISTS, "Can't merge %s into '%s' because an element with that name already exists", Arrays.toString(oldNames), newName);
 			return null;
 		}
 
@@ -440,9 +420,9 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 			String value = ((IConfigValue<T>) category.getElements().remove(oldName)).getValue();
 			V parsed;
 			try {
-				parsed = parser.apply(value != null ? value.trim() : "");
+				parsed = parser.apply(StringUtils.trimToEmpty(value));
 			} catch (RuntimeException e) {
-				this.error(ErrorType.INVALID_ENTRY, "Skipping value '" + value + "' of '" + oldName + "' while merging it into '" + newName + "' because it can't be parsed");
+				this.error(ErrorType.INVALID_ENTRY, "Skipping value '%s' of '%s' while merging it into '%s' because it can't be parsed", value, oldName, newName);
 				continue;
 			}
 			result = merger.apply(result, parsed);
@@ -494,28 +474,14 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	@Nullable
 	public IConfigList<T> splitToList(@Nullable IConfigCategory<T> category, String name, String separator) {
-		IConfigElement<T> element = category != null ? category.getElements().get(name) : null;
-		if (element == null) {
-			this.error(ErrorType.MISSING, "Can't split '" + name + "' into a list because it doesn't exist");
+		if (category != null && category.getElements().get(name) instanceof IConfigList) {
+			return (IConfigList<T>) category.getElements().get(name);
+		}
+		IConfigValue<T> value = this.getElement(category, name, IConfigValue.class, "single value", "split into a list");
+		if (value == null) {
 			return null;
 		}
-		if (element instanceof IConfigList) {
-			return (IConfigList<T>) element;
-		}
-		if (!(element instanceof IConfigValue)) {
-			this.error(ErrorType.WRONG_TYPE, "Can't split '" + name + "' into a list because it isn't a single value");
-			return null;
-		}
-		String value = ((IConfigValue<T>) element).getValue();
-		List<String> values = new ArrayList<>();
-		if (value != null) {
-			for (String part : value.split(Pattern.quote(separator))) {
-				if (!part.trim().isEmpty()) {
-					values.add(part.trim());
-				}
-			}
-		}
-		IConfigList<T> list = this.createList(values);
+		IConfigList<T> list = this.createList(splitAndTrim(value.getValue(), separator));
 		category.getElements().put(name, list);
 		return list;
 	}
@@ -523,7 +489,8 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	/**
 	 * Turns a string list with entries like {@code key=value} into a map. Use the value transformer to turn the value
 	 * into any {@link IConfigElement} (a list, another map, etc.). Empty entries are skipped, entries without separator
-	 * or key are {@link ErrorType#INVALID_ENTRY invalid}.
+	 * or key are {@link ErrorType#INVALID_ENTRY invalid}. If a key occurs more than once, the first entry is kept and the
+	 * others {@link ErrorType#ALREADY_EXISTS already exist}.
 	 *
 	 * @return the map, to be put into {@link IConfigCategory#getSubCategories()}, or null if the list is null
 	 */
@@ -536,9 +503,14 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 		IConfigCategory<T> newMap = this.context.createCategory();
 		for (String line : this.getValues(oldList)) {
 			Map.Entry<String, String> entry = this.splitEntry(line, separator);
-			if (entry != null) {
-				newMap.getElements().put(entry.getKey(), valueTransformer.apply(entry.getValue()));
+			if (entry == null) {
+				continue;
 			}
+			if (newMap.getElements().containsKey(entry.getKey())) {
+				this.error(ErrorType.ALREADY_EXISTS, "Skipping entry '%s' while turning a list into a map because an earlier entry has the same key", line);
+				continue;
+			}
+			newMap.getElements().put(entry.getKey(), valueTransformer.apply(entry.getValue()));
 		}
 		return newMap;
 	}
@@ -555,43 +527,23 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	}
 
 	/**
-	 * Turns a string list with entries like {@code key=value, value, value} into a map of lists. Entries with the same
-	 * key are merged. Values are trimmed, empty values are skipped. Empty entries are skipped, entries without key
-	 * separator or key are {@link ErrorType#INVALID_ENTRY invalid}.
+	 * Turns a string list with entries like {@code key=value, value, value} into a map of lists. Values are trimmed,
+	 * empty values are skipped.
 	 *
 	 * @param keySeparator   separates the key from the values, e.g. {@code "="}
 	 * @param valueSeparator separates the values from each other, e.g. {@code ","}
 	 * @return the map, to be put into {@link IConfigCategory#getSubCategories()}, or null if the list is null
+	 * @see #transformStringListToMap(IConfigList, String, Function)
 	 */
 	@Nullable
 	public IConfigCategory<T> transformStringListToMapOfLists(@Nullable IConfigList<T> oldList, String keySeparator, String valueSeparator) {
-		if (oldList == null) {
-			this.error(ErrorType.MISSING, "Can't turn a list into a map because it doesn't exist");
-			return null;
-		}
-		Map<String, List<String>> values = new LinkedHashMap<>();
-		for (String line : this.getValues(oldList)) {
-			Map.Entry<String, String> entry = this.splitEntry(line, keySeparator);
-			if (entry == null) {
-				continue;
-			}
-			List<String> keyValues = values.computeIfAbsent(entry.getKey(), k -> new ArrayList<>());
-			for (String value : entry.getValue().split(Pattern.quote(valueSeparator))) {
-				if (!value.trim().isEmpty()) {
-					keyValues.add(value.trim());
-				}
-			}
-		}
-
-		IConfigCategory<T> newMap = this.context.createCategory();
-		values.forEach((key, keyValues) -> newMap.getElements().put(key, this.createList(keyValues)));
-		return newMap;
+		return this.transformStringListToMap(oldList, keySeparator, this.listParser(valueSeparator));
 	}
 
 	/**
 	 * Turns a string list with entries like {@code a; b; c} into a list of objects, with one field per part of the
-	 * entry. The last field gets the rest of the entry. Parts are trimmed. Empty entries are skipped, entries with fewer
-	 * parts than fields are {@link ErrorType#INVALID_ENTRY invalid}.
+	 * entry. Parts are trimmed. Empty entries are skipped, entries with a different number of parts than fields are
+	 * {@link ErrorType#INVALID_ENTRY invalid}.
 	 *
 	 * @param fieldNames the names of the fields, in the order of the parts of the entries
 	 * @return the new list, or null if the old list is null
@@ -604,12 +556,12 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 		}
 		IConfigList<T> newList = this.context.createList();
 		for (String line : this.getValues(oldList)) {
-			if (line.trim().isEmpty()) {
+			if (StringUtils.isBlank(line)) {
 				continue;
 			}
-			String[] parts = line.split(Pattern.quote(separator), fieldNames.length);
-			if (parts.length < fieldNames.length) {
-				this.error(ErrorType.INVALID_ENTRY, "Skipping entry '" + line + "' while turning a list into a list of objects because it has fewer than " + fieldNames.length + " parts");
+			String[] parts = line.split(Pattern.quote(separator));
+			if (parts.length != fieldNames.length) {
+				this.error(ErrorType.INVALID_ENTRY, "Skipping entry '%s' while turning a list into a list of objects because it doesn't have exactly %d parts", line, fieldNames.length);
 				continue;
 			}
 			IConfigCategory<T> object = this.context.createCategory();
@@ -632,10 +584,15 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	@Nullable
 	public IConfigCategory<T> listToMap(@Nullable IConfigCategory<T> parent, String listName, String separator, String mapName, Function<String, IConfigElement<T>> valueTransformer) {
-		IConfigList<T> list = this.removeListForMap(parent, listName, mapName);
+		IConfigList<T> list = this.getElement(parent, listName, IConfigList.class, "list", "transform list");
 		if (list == null) {
 			return null;
 		}
+		if (parent.getSubCategories().containsKey(mapName)) {
+			this.error(ErrorType.ALREADY_EXISTS, "Can't turn list '%s' into a map because a category with name '%s' already exists", listName, mapName);
+			return null;
+		}
+		parent.getElements().remove(listName);
 		IConfigCategory<T> map = this.transformStringListToMap(list, separator, valueTransformer);
 		parent.getSubCategories().put(mapName, map);
 		return map;
@@ -664,13 +621,7 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	@Nullable
 	public IConfigCategory<T> listToMapOfLists(@Nullable IConfigCategory<T> parent, String listName, String keySeparator, String valueSeparator, String mapName) {
-		IConfigList<T> list = this.removeListForMap(parent, listName, mapName);
-		if (list == null) {
-			return null;
-		}
-		IConfigCategory<T> map = this.transformStringListToMapOfLists(list, keySeparator, valueSeparator);
-		parent.getSubCategories().put(mapName, map);
-		return map;
+		return this.listToMap(parent, listName, keySeparator, mapName, this.listParser(valueSeparator));
 	}
 
 	/**
@@ -682,12 +633,12 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	@Nullable
 	public IConfigList<T> listToObjectList(@Nullable IConfigCategory<T> parent, String listName, String separator, String newName, String... fieldNames) {
-		IConfigList<T> list = this.getList(parent, listName);
+		IConfigList<T> list = this.getElement(parent, listName, IConfigList.class, "list", "transform list");
 		if (list == null) {
 			return null;
 		}
 		if (!listName.equals(newName) && parent.getElements().containsKey(newName)) {
-			this.error(ErrorType.ALREADY_EXISTS, "Can't turn list '" + listName + "' into a list of objects because an element with name '" + newName + "' already exists");
+			this.error(ErrorType.ALREADY_EXISTS, "Can't turn list '%s' into a list of objects because an element with name '%s' already exists", listName, newName);
 			return null;
 		}
 		parent.getElements().remove(listName);
@@ -696,32 +647,43 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 		return newList;
 	}
 
+	/**
+	 * @param action what couldn't be done if the element is missing or of the wrong type, e.g. {@code "get value"}
+	 * @return the element, or null if it doesn't exist or isn't of the given type
+	 */
 	@Nullable
-	private IConfigList<T> getList(@Nullable IConfigCategory<T> parent, String listName) {
-		IConfigElement<T> element = parent != null ? parent.getElements().get(listName) : null;
+	@SuppressWarnings("unchecked")
+	private <E extends IConfigElement<T>> E getElement(@Nullable IConfigCategory<T> category, String name, Class<?> type, String typeName, String action) {
+		IConfigElement<T> element = category != null ? category.getElements().get(name) : null;
 		if (element == null) {
-			this.error(ErrorType.MISSING, "Can't transform list '" + listName + "' because it doesn't exist");
+			this.error(ErrorType.MISSING, "Can't %s '%s' because it doesn't exist", action, name);
 			return null;
 		}
-		if (!(element instanceof IConfigList)) {
-			this.error(ErrorType.WRONG_TYPE, "Can't transform list '" + listName + "' because it isn't a list");
+		if (!type.isInstance(element)) {
+			this.error(ErrorType.WRONG_TYPE, "Can't %s '%s' because it isn't a %s", action, name, typeName);
 			return null;
 		}
-		return (IConfigList<T>) element;
+		return (E) element;
 	}
 
-	@Nullable
-	private IConfigList<T> removeListForMap(@Nullable IConfigCategory<T> parent, String listName, String mapName) {
-		IConfigList<T> list = this.getList(parent, listName);
-		if (list == null) {
-			return null;
+	private Function<String, IConfigElement<T>> listParser(String separator) {
+		return value -> this.createList(splitAndTrim(value, separator));
+	}
+
+	/**
+	 * @return the trimmed parts, without empty ones
+	 */
+	private static List<String> splitAndTrim(@Nullable String value, String separator) {
+		List<String> parts = new ArrayList<>();
+		if (value == null) {
+			return parts;
 		}
-		if (parent.getSubCategories().containsKey(mapName)) {
-			this.error(ErrorType.ALREADY_EXISTS, "Can't turn list '" + listName + "' into a map because a category with name '" + mapName + "' already exists");
-			return null;
+		for (String part : value.split(Pattern.quote(separator))) {
+			if (!StringUtils.isBlank(part)) {
+				parts.add(part.trim());
+			}
 		}
-		parent.getElements().remove(listName);
-		return list;
+		return parts;
 	}
 
 	/**
@@ -729,20 +691,20 @@ public class ConfigMigrationHandler<T extends IConfigContext<T>> {
 	 */
 	@Nullable
 	private Map.Entry<String, String> splitEntry(String line, String separator) {
-		if (line.trim().isEmpty()) {
+		if (StringUtils.isBlank(line)) {
 			return null;
 		}
-		int split = line.indexOf(separator);
-		if (split == -1) {
-			this.error(ErrorType.INVALID_ENTRY, "Skipping entry '" + line + "' while turning a list into a map because it doesn't contain '" + separator + "'");
+		String[] parts = line.split(Pattern.quote(separator), 2);
+		if (parts.length != 2) {
+			this.error(ErrorType.INVALID_ENTRY, "Skipping entry '%s' while turning a list into a map because it doesn't contain '%s'", line, separator);
 			return null;
 		}
-		String key = line.substring(0, split).trim();
+		String key = parts[0].trim();
 		if (key.isEmpty()) {
-			this.error(ErrorType.INVALID_ENTRY, "Skipping entry '" + line + "' while turning a list into a map because its key is empty");
+			this.error(ErrorType.INVALID_ENTRY, "Skipping entry '%s' while turning a list into a map because its key is empty", line);
 			return null;
 		}
-		return new AbstractMap.SimpleImmutableEntry<>(key, line.substring(split + separator.length()).trim());
+		return new AbstractMap.SimpleImmutableEntry<>(key, parts[1].trim());
 	}
 
 }
