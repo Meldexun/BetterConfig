@@ -142,6 +142,15 @@ Everything that the Forge annotation config system supports and more. Every new 
         // ...
     }
     ```
+  - **`@BetterConfig.BeforeSave`**
+    This callback is called every time a config is saved, after the values of the config class's fields were stored in the config but before it gets written to the config file. This callback can be used to change what is written to the config file, without changing the fields.<br>
+    Use the context to create new categories, lists, and values.<br>
+    ```Java
+    @BetterConfig.BeforeSave
+    public static <T extends IConfigContext<T>> void beforeConfigSave(IConfigCategory<T> config, T context) {
+        // ...
+    }
+    ```
   - **`@LoadEarly.Callback`**
     Normally, `OnConfigChangedEvent` is fired after the config is loaded initially, but when loading a config early, Forge's event bus isn't available yet. Use this callback to process your config immediately after it was loaded.
     ```Java

@@ -138,4 +138,26 @@ public @interface BetterConfig {
 
 	}
 
+	/**
+	 * Callback annotation for changing what gets written to the config file.
+	 * <p>
+	 * A method annotated with {@code @BeforeSave} will be called every time the config is saved, after the values of the
+	 * class's fields were stored in the intermediate config object, but before it is written to the corresponding {@code .cfg} file.
+	 * Changes only affect the file, not the class's fields.
+	 * </p>
+	 *
+	 * <p>Example usage:</p>
+	 * <pre><code>
+	 * &#064;BetterConfig.BeforeSave
+	 * public static &lt;T extends IConfigContext&lt;T&gt;&gt; void beforeConfigSave(IConfigCategory&lt;T&gt; config, T context) {
+	 *     // ...
+	 * }
+	 * </code></pre>
+	 */
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.METHOD)
+	@interface BeforeSave {
+
+	}
+
 }

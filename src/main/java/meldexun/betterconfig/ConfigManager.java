@@ -182,6 +182,7 @@ public class ConfigManager {
 								category.loadFromConfig(settings, configClass, ConfigElementMetadata.create(configClass), null);
 							}
 							category.saveToConfig(settings, configClass, ConfigElementMetadata.create(configClass), null);
+							invokeBeforeSaveCallback(category, config, configClass);
 						}
 
 						config.save(file, configClasses.stream().collect(Collectors.toMap(c -> AnnotationUtil.map(c, BetterConfig.class, BetterConfig::category), Function.identity()))::get);
@@ -239,6 +240,34 @@ public class ConfigManager {
 			}
 		} catch (Exception e) {
 			throw new LoaderException("Failed to invoke AfterRead callback for " + configClass.getName(), e);
+		}
+	}
+
+	private static <T extends IConfigContext<T>> void invokeBeforeSaveCallback(IConfigCategory<T> category, T context, Class<?> configClass) {
+		try {
+			for (Method method : configClass.getDeclaredMethods()) {
+				if (!method.isAnnotationPresent(BetterConfig.BeforeSave.class)) continue;
+				if (!Modifier.isPublic(method.getModifiers())) {
+					throw new LoaderException("Failed to invoke BeforeSave callback for " + configClass.getName() + ", method needs to be public!");
+				}
+				if (!Modifier.isStatic(method.getModifiers())) {
+					throw new LoaderException("Failed to invoke BeforeSave callback for " + configClass.getName() + ", method needs to be static!");
+				}
+				if (method.getParameterCount() != 2) {
+					throw new LoaderException("Failed to invoke BeforeSave callback for " + configClass.getName() + ", method needs to have two parameters!");
+				}
+				if (!method.getParameterTypes()[0].getName().equals(IConfigCategory.class.getName())) {
+					throw new LoaderException("Failed to invoke BeforeSave callback for " + configClass.getName() + ", first parameter needs to be of type IConfigCategory!");
+				}
+				if (!method.getParameterTypes()[1].getName().equals(IConfigContext.class.getName())) {
+					throw new LoaderException("Failed to invoke BeforeSave callback for " + configClass.getName() + ", second parameter needs to be of type IConfigContext!");
+				}
+
+				method.invoke(null, category, context);
+				break;
+			}
+		} catch (Exception e) {
+			throw new LoaderException("Failed to invoke BeforeSave callback for " + configClass.getName(), e);
 		}
 	}
 
